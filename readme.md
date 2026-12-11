@@ -37,7 +37,7 @@ npm run dist:mac   # build a macOS .dmg into dist/
 npm run dist:win   # build a Windows installer into dist/
 ```
 
-Page numbers are stamped at the bottom center of each page as three digits (`001`, `002`, …), continuing across articles. Exported files are saved as `<original name>_numbered.pdf`, and the originals are never modified. A set can have at most 999 pages.
+Page numbers are stamped at the bottom center of each page as three digits (`001`, `002`, …), continuing across articles. To guarantee the number never overlaps anything, each page's content is shrunk slightly (about 5.5% on Letter paper) toward the top of the page. This leaves an empty 0.6-inch strip at the bottom for the number. Exported files are saved as `<original name>_numbered.pdf`, and the originals are never modified. A set can have at most 999 pages.
 
 ## Development Status
 

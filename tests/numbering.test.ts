@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, degrees } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, degrees } from 'pdf-lib'
 // pdfjs v3 legacy build runs in Node with a fake worker.
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore no bundled types for the legacy path
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.js'
 import {
   BOTTOM_MARGIN,
+  FONT_SIZE,
+  FOOTER_BAND,
   TooManyPagesError,
   combineDocuments,
   computeRanges,
@@ -36,11 +36,8 @@ async function extract(bytes: Uint8Array): Promise<Found[][]> {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i)
     const content = await page.getTextContent()
-    out.push(
-      content.items
-        .filter((it: { str?: string }) => it.str && it.str.trim())
-        .map((it: { str: string; transform: number[] }) => ({ str: it.str, x: it.transform[4], y: it.transform[5] }))
-    )
+    const items = content.items as { str?: string; transform: number[] }[]
+    out.push(items.filter((it) => it.str?.trim()).map((it) => ({ str: it.str!, x: it.transform[4], y: it.transform[5] })))
   }
   return out
 }
@@ -92,6 +89,56 @@ describe('stampDocument', () => {
     expect(t.y).toBeCloseTo(200 + BOTTOM_MARGIN, 0)
     expect(t.x).toBeGreaterThan(100 + 130)
     expect(t.x).toBeLessThan(100 + 150)
+  })
+
+  it('never overlaps content that runs to the bottom edge', async () => {
+    // Body text on every line from the very bottom of the page to the top, like a
+    // resume whose last bullet sits right above the edge.
+    const doc = await PDFDocument.create()
+    const font = await doc.embedFont('Helvetica')
+    const page = doc.addPage([612, 792])
+    for (let yy = 2; yy < 780; yy += 12) page.drawText('Body text that fills the page width edge to edge', { x: 0, y: yy, size: 10, font })
+    const [items] = await extract(await stampDocument(await doc.save(), 2))
+
+    const number = items.find((t) => t.str === '002')!
+    const body = items.filter((t) => t.str !== '002')
+    expect(body.length).toBeGreaterThan(50)
+    // Number glyphs (baseline .. cap height) sit wholly inside the footer band…
+    expect(number.y).toBeCloseTo(BOTTOM_MARGIN, 0)
+    expect(number.y + FONT_SIZE).toBeLessThanOrEqual(FOOTER_BAND)
+    // …and the original page's bottom edge (y = 0) now maps to the top of the band, so
+    // anything that was visible on the page sits above the number. The lowest line had
+    // its baseline at y = 2.
+    const s = (792 - FOOTER_BAND) / 792
+    const lowestBody = Math.min(...body.map((t) => t.y))
+    expect(lowestBody).toBeCloseTo(FOOTER_BAND + 2 * s, 1)
+    expect(s).toBeGreaterThan(0.94) // only a slight shrink
+  })
+
+  it('keeps the top of the page in place when shrinking', async () => {
+    const doc = await PDFDocument.create()
+    const font = await doc.embedFont('Helvetica')
+    doc.addPage([612, 792]).drawText('Title', { x: 306, y: 750, size: 12, font })
+    const [items] = await extract(await stampDocument(await doc.save(), 1))
+    const title = items.find((t) => t.str === 'Title')!
+    // Scaled about the top center: y' = 792 - s·(792 - 750); x' = 306 + s·(306 - 306)
+    const s = (792 - FOOTER_BAND) / 792
+    expect(title.y).toBeCloseTo(792 - s * 42, 1)
+    expect(title.x).toBeCloseTo(306, 1)
+  })
+
+  it('moves link hit areas with the content', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([612, 792])
+    const link = doc.context.register(
+      doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [100, 0, 200, 20], Border: [0, 0, 0] })
+    )
+    page.node.set(PDFName.of('Annots'), doc.context.obj([link]))
+    const out = await PDFDocument.load(await stampDocument(await doc.save(), 1))
+    const rect = (out.getPage(0).node.Annots()!.lookup(0) as PDFDict).lookup(PDFName.of('Rect')) as PDFArray
+    const [, y1, , y2] = rect.asArray().map((n) => (n as PDFNumber).asNumber())
+    expect(y1).toBeGreaterThanOrEqual(FOOTER_BAND - 0.01)
+    expect(y2).toBeGreaterThan(y1)
   })
 
   it('stamps the visual bottom of rotated pages', async () => {
