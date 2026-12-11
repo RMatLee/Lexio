@@ -24,6 +24,21 @@ Legal professionals frequently work with multiple documents when preparing court
 
 Lexio aims to streamline this process, reduce repetitive administrative work, and improve consistency in legal document preparation.
 
+## Development
+
+Requires Node.js 18+.
+
+```bash
+npm install        # install dependencies
+npm run dev        # run the app with hot reload
+npm test           # run the numbering tests
+npm run typecheck  # type-check main, preload, and UI code
+npm run dist:mac   # build a macOS .dmg into dist/
+npm run dist:win   # build a Windows installer into dist/
+```
+
+Page numbers are stamped at the bottom center of each page as three digits (`001`, `002`, …), continuing across articles. Exported files are saved as `<original name>_numbered.pdf`, and the originals are never modified. A set can have at most 999 pages.
+
 ## Development Status
 
 Lexio is currently in the early stages of development. The features described above represent the intended initial functionality of the application.
