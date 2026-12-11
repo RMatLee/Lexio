@@ -13,6 +13,9 @@ mac:
     - target: dmg
       arch: [arm64, x64]
 win:
+  # Skips rcedit (needs Wine, which can't run on Apple Silicon). The .exe works the
+  # same; it just keeps Electron's default file metadata and icon.
+  signAndEditExecutable: false
   target:
     - target: nsis
       arch: [x64]
